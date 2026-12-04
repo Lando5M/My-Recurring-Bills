@@ -71,8 +71,8 @@ button{cursor:pointer;border:0!important;font-weight:650}.primary{background:var
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script>
-const SUPABASE_URL='https://xqkprbyldnqoyikswjws.supabase.co';
-const SUPABASE_KEY='sb_publishable_oSTOQ1F0QDoVG8ILzuGlWg_xmOVz_Xk';
+const SUPABASE_URL='https://api-bills.ourcasaprojects.com';
+const SUPABASE_KEY='IjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2Mzk0MDY3LCJleHAiOjE5NTQwNzQwNjd9.1M5LfwQUgqYPoBaajC5j4yaZJTTMUsaPnRb1c6oIZyI';
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
 let currentUser=null, busy=false, pollTimer=null;
 function status(message,isError=false){$('syncStatus').textContent=message;$('syncStatus').classList.toggle('error',isError)}
