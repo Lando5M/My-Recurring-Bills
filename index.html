@@ -22,6 +22,7 @@ button{cursor:pointer;border:0!important;font-weight:650}.primary{background:var
 .form{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{display:flex;flex-direction:column;gap:6px}.full{grid-column:1/-1}.field label{font-size:13px;font-weight:650}.field input,.field select,.field textarea{padding:11px;border:1px solid var(--line);border-radius:9px;font:inherit}.check{display:flex;align-items:center;gap:8px}.modalactions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
 @media(max-width:800px){.top{grid-template-columns:1fr 1fr}header{align-items:flex-start;flex-direction:column}}@media(max-width:500px){.top{grid-template-columns:1fr}.form{grid-template-columns:1fr}}
 .authbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.authbox{max-width:450px;margin:45px auto}.authbox input{width:100%;padding:12px;margin:7px 0 14px;border:1px solid var(--line);border-radius:9px}.authbox button{padding:12px}.notice{padding:12px 15px;background:#eef2ff;border-radius:10px;margin-bottom:16px}.error{color:#a32222}.muted{color:var(--muted);font-size:13px}.hidden{display:none!important}.feature-tabs{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}.feature-tabs button{padding:11px 16px;border-radius:10px;background:#fff}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.calendar-day{min-height:76px;border:1px solid var(--line);border-radius:9px;padding:6px;background:#fff;text-align:left;font-size:12px;overflow:hidden}.calendar-day strong{display:block}.calendar-day.has-bills{background:#eef2ff}.calendar-day.today{outline:2px solid var(--accent)}.calendar-day .tiny{display:block;font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.calendar-head{text-align:center;font-size:12px;font-weight:bold}.report-line{display:grid;grid-template-columns:95px 1fr 105px;gap:12px;align-items:center;margin:14px 0}.bar-track{height:15px;background:#e9edf5;border-radius:8px;overflow:hidden}.bar-paid{background:#16834b;height:100%;float:left}.bar-due{background:#4f46e5;height:100%;float:left}.reminder-item{padding:12px;border-bottom:1px solid var(--line)}@media(max-width:500px){.calendar-day{min-height:62px;padding:3px}.calendar-day .tiny{font-size:9px}.report-line{grid-template-columns:75px 1fr 80px;gap:6px}}
+.quick-amount{background:transparent;color:var(--accent);padding:8px 4px;white-space:nowrap;font:inherit;font-weight:700;text-decoration:underline;text-decoration-style:dotted}.quick-form{display:flex;gap:5px;align-items:center}.quick-form input{width:105px;padding:8px;border:1px solid var(--line);border-radius:7px;font:inherit}.quick-form button{padding:8px;border-radius:7px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -75,6 +76,7 @@ const SUPABASE_URL='https://api-bills.ourcasaprojects.com';
 const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2Mzk0MDY3LCJleHAiOjE5NTQwNzQwNjd9.1M5LfwQUgqYPoBaajC5j4yaZJTTMUsaPnRb1c6oIZyI';
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
 let currentUser=null, busy=false, pollTimer=null;
+let quickEditing=null;
 function status(message,isError=false){$('syncStatus').textContent=message;$('syncStatus').classList.toggle('error',isError)}
 function authMessage(message,isError=false){$('authMessage').textContent=message;$('authMessage').classList.toggle('error',isError)}
 function requireUser(){if(!currentUser){alert('Sign in first.');return false}return true}
@@ -84,7 +86,7 @@ async function signOut(){if(db)await db.auth.signOut()}
 function cloudBill(b){return {id:b.id,user_id:currentUser.id,name:b.name,amount:b.amount,due_date:b.due,frequency:({'Weekly':'weekly','Bi-weekly':'biweekly','Monthly':'monthly','Quarterly':'quarterly','Yearly':'yearly','One-time':'one-time'})[b.frequency],paid_with:b.method||'',notes:b.notes||'',autopay:!!b.autopay}}
 function fromCloudBill(b){return {id:b.id,name:b.name,amount:Number(b.amount),due:b.due_date,frequency:({'weekly':'Weekly','biweekly':'Bi-weekly','monthly':'Monthly','quarterly':'Quarterly','yearly':'Yearly','one-time':'One-time'})[b.frequency]||'Monthly',method:b.paid_with||'',notes:b.notes||'',autopay:!!b.autopay}}
 function cloudPayment(key,ov){const i=key.lastIndexOf('|'),id=key.slice(0,i),due=key.slice(i+1);const bill=bills.find(b=>b.id===id);return {bill_id:id,user_id:currentUser.id,due_date:due,amount:ov.amount===undefined?bill.amount:Number(ov.amount),paid:!!ov.paid,paid_at:ov.paid?new Date().toISOString():null,paid_with:ov.method===undefined?bill.method:ov.method,notes:ov.notes===undefined?bill.notes:ov.notes}}
-async function fetchCloud(){if(!currentUser||busy)return;const [a,b]=await Promise.all([db.from('bills').select('*').eq('user_id',currentUser.id),db.from('bill_payments').select('*').eq('user_id',currentUser.id)]);if(a.error||b.error){status('Cloud load failed: '+(a.error||b.error).message,true);return}bills=a.data.map(fromCloudBill);payments={};for(const x of b.data){payments[paymentKey(x.bill_id,x.due_date)]={paid:x.paid,amount:Number(x.amount),method:x.paid_with||'',notes:x.notes||''}}render();status('Cloud synced · '+new Date().toLocaleTimeString());$('migration').classList.toggle('hidden',!localBills().length)}
+async function fetchCloud(){if(!currentUser||busy||quickEditing)return;const [a,b]=await Promise.all([db.from('bills').select('*').eq('user_id',currentUser.id),db.from('bill_payments').select('*').eq('user_id',currentUser.id)]);if(quickEditing||busy||!currentUser)return;if(a.error||b.error){status('Cloud load failed: '+(a.error||b.error).message,true);return}bills=a.data.map(fromCloudBill);payments={};for(const x of b.data){payments[paymentKey(x.bill_id,x.due_date)]={paid:x.paid,amount:Number(x.amount),method:x.paid_with||'',notes:x.notes||'',paidAt:x.paid_at}}render();status('Cloud synced · '+new Date().toLocaleTimeString());$('migration').classList.toggle('hidden',!localBills().length)}
 async function mutate(work){if(!requireUser()||busy)return;busy=true;status('Saving to cloud…');try{await work();busy=false;await fetchCloud()}catch(e){busy=false;status('Could not save: '+e.message,true);alert('Cloud save failed: '+e.message)}}
 function assertOk(result){if(result.error)throw result.error}
 function localBills(){try{return JSON.parse(localStorage.getItem('myBills')||'[]').filter(b=>b&&b.name&&b.due)}catch{return []}}
@@ -163,7 +165,30 @@ async function saveBill(e){
 async function togglePaid(id,due){const b=bills.find(x=>x.id===id);if(!b)return;const ov=payments[paymentKey(id,due)]||{};const paid=!ov.paid;await mutate(async()=>assertOk(await db.from('bill_payments').upsert({bill_id:id,user_id:currentUser.id,due_date:due,amount:ov.amount??b.amount,paid,paid_at:paid?new Date().toISOString():null,paid_with:ov.method??b.method,notes:ov.notes??b.notes},{onConflict:'bill_id,due_date'})))}
 async function editPayment(id,due){const b=bills.find(x=>x.id===id);if(!b)return;const ov=payments[paymentKey(id,due)]||{};const amount=prompt('Amount for this payment:',String(ov.amount??b.amount));if(amount===null)return;const n=Number(amount);if(!Number.isFinite(n)||n<0){alert('Enter a valid amount.');return}const method=prompt('Paid with for this payment:',String(ov.method??b.method));if(method===null)return;const notes=prompt('Notes for this payment:',String(ov.notes??b.notes??''));if(notes===null)return;await mutate(async()=>assertOk(await db.from('bill_payments').upsert({bill_id:id,user_id:currentUser.id,due_date:due,amount:n,paid:!!ov.paid,paid_at:ov.paid?new Date().toISOString():null,paid_with:method,notes},{onConflict:'bill_id,due_date'})))}
 async function deleteBill(id){const b=bills.find(x=>x.id===id);if(!b||!confirm(`Delete "${b.name}" and all its scheduled payments?`))return;await mutate(async()=>assertOk(await db.from('bills').delete().eq('id',id).eq('user_id',currentUser.id)))}
+function openQuickAmount(button,id,due){
+ if(busy||!currentUser)return;
+ if(quickEditing)render();
+ const cell=document.getElementById('quick-'+id+'-'+due);if(!cell)return;
+ const bill=allForMonth(due.slice(0,7)).find(b=>b.id===id&&b.due===due);if(!bill)return;
+ quickEditing={id,due};
+ cell.innerHTML='<form class="quick-form"><input type="number" min="0" max="9999999999.99" step="0.01" required aria-label="Amount due" inputmode="decimal"><button class="primary" type="submit" aria-label="Save amount">✓</button><button type="button" aria-label="Cancel">✕</button></form>';
+ const form=cell.firstElementChild,input=form.querySelector('input');input.value=bill.amount.toFixed(2);
+ form.querySelector('button[type="button"]').onclick=()=>render();
+ input.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();render()}};
+ form.onsubmit=async e=>{e.preventDefault();if(busy)return;const n=input.valueAsNumber;if(!form.reportValidity()||!Number.isFinite(n)||n<0)return;quickEditing=null;await saveQuickAmount(id,due,n);render()};
+ input.focus();input.select();
+}
+async function saveQuickAmount(id,due,amount){
+ const b=bills.find(x=>x.id===id);if(!b||!currentUser)return;
+ const ov=payments[paymentKey(id,due)]||{};
+ await mutate(async()=>{
+ // Insert only if missing, then update only amount; preserve existing payment metadata.
+ assertOk(await db.from('bill_payments').upsert({bill_id:id,user_id:currentUser.id,due_date:due,amount,paid:!!ov.paid,paid_at:ov.paidAt??null,paid_with:ov.method??b.method,notes:ov.notes??b.notes},{onConflict:'bill_id,due_date',ignoreDuplicates:true}));
+ assertOk(await db.from('bill_payments').update({amount}).eq('bill_id',id).eq('due_date',due).eq('user_id',currentUser.id));
+ });
+}
 function render(){
+ quickEditing=null;
  const m=$('month').value||monthNow(),filter=$('filter').value,q=$('search').value.toLowerCase(),autof=$('autopayFilter').value,freq=$('frequencyFilter').value;
  const all=allForMonth(m),list=all.filter(b=>(filter==='all'||(filter==='paid'?b.paid:!b.paid))&&(autof==='all'||(autof==='auto'?b.autopay:!b.autopay))&&(freq==='all'||b.frequency===freq)&&(!q||[b.name,b.method,b.notes,b.frequency].some(x=>String(x||'').toLowerCase().includes(q))));
  const total=all.reduce((s,b)=>s+b.amount,0),paid=all.filter(b=>b.paid).reduce((s,b)=>s+b.amount,0);
@@ -174,7 +199,7 @@ function render(){
    const status=b.paid?'<span class="status paid">✓ Paid</span>':overdue?'<span class="status unpaid">Overdue</span>':'<span class="status due">Due</span>';
    const nice=dateUTC(b.due).toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'});
    const id=JSON.stringify(b.id),due=JSON.stringify(b.due);
-   return `<tr><td><strong>${esc(b.name)}</strong><br><small>${esc(b.frequency)}</small></td><td>${nice}</td><td><strong>${money(b.amount)}</strong></td><td>${esc(b.method||'—')}</td><td class="notes-cell">${esc(b.notes||'—')}</td><td>${b.autopay?'✓ On':'Manual'}</td><td>${status}</td><td class="actions"><button onclick='togglePaid(${id},${due})'>${b.paid?'Mark unpaid':'Mark paid'}</button><button onclick='editPayment(${id},${due})'>Edit payment</button><button onclick='editBill(${id})'>Edit bill</button><button class="danger" onclick='deleteBill(${id})'>Delete</button></td></tr>`;
+   return `<tr><td><strong>${esc(b.name)}</strong><br><small>${esc(b.frequency)}</small></td><td>${nice}</td><td id="quick-${esc(b.id)}-${esc(b.due)}"><button class="quick-amount" title="Edit this payment amount" onclick='openQuickAmount(this,${id},${due})'>${money(b.amount)} ✎</button></td><td>${esc(b.method||'—')}</td><td class="notes-cell">${esc(b.notes||'—')}</td><td>${b.autopay?'✓ On':'Manual'}</td><td>${status}</td><td class="actions"><button onclick='togglePaid(${id},${due})'>${b.paid?'Mark unpaid':'Mark paid'}</button><button onclick='editPayment(${id},${due})'>Edit payment</button><button onclick='editBill(${id})'>Edit bill</button><button class="danger" onclick='deleteBill(${id})'>Delete</button></td></tr>`;
  }).join(''):'<tr><td colspan="8" class="empty">No payments scheduled for this month.</td></tr>';
 }
 
