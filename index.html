@@ -36,7 +36,7 @@ button{cursor:pointer;border:0!important;font-weight:650}.primary{background:var
   </div>
   <div class="toolbar">
     <input id="month" type="month" onchange="render()">
-    <select id="filter" onchange="render()"><option value="all">All bills</option><option value="unpaid">Unpaid</option><option value="paid">Paid</option></select>
+    <select id="filter" onchange="render()"><option value="all">All bills</option><option value="unpaid" selected>Unpaid</option><option value="paid">Paid</option></select>
     <select id="frequencyFilter" onchange="render()"><option value="all">All frequencies</option><option>Weekly</option><option>Bi-weekly</option><option>Monthly</option><option>Quarterly</option><option>Yearly</option><option>One-time</option></select>
     <select id="autopayFilter" onchange="render()"><option value="all">All payment types</option><option value="auto">Autopay</option><option value="manual">Manual</option></select>
     <input id="search" placeholder="Search name, notes, payment method..." oninput="render()">
